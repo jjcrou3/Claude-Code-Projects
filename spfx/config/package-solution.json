@@ -1,0 +1,40 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/spfx-build/package-solution.schema.json",
+  "solution": {
+    "name": "tru-exec-board-client-side-solution",
+    "id": "08bdbbe5-9a00-4302-af1c-4bd583c67684",
+    "version": "1.0.0.0",
+    "includeClientSideAssets": true,
+    "skipFeatureDeployment": true,
+    "isDomainIsolated": false,
+    "developer": {
+      "name": "Technical Risk Underwriters",
+      "websiteUrl": "",
+      "privacyUrl": "",
+      "termsOfUseUrl": "",
+      "mpnId": "Undefined-1.20.0"
+    },
+    "metadata": {
+      "shortDescription": {
+        "default": "TRU Executive Task Board web part"
+      },
+      "longDescription": {
+        "default": "Executive task board: tasks from Outlook, Teams, Planner and the calendar, stored in the ExecTasks and ExecMeetings SharePoint lists."
+      },
+      "screenshotPaths": [],
+      "videoUrl": "",
+      "categories": []
+    },
+    "features": [
+      {
+        "title": "TRU Executive Task Board",
+        "description": "Adds the TRU Executive Task Board web part.",
+        "id": "ed407ce1-dc06-420f-a30f-1c04910ae628",
+        "version": "1.0.0.0"
+      }
+    ]
+  },
+  "paths": {
+    "zippedPackage": "solution/tru-exec-board.sppkg"
+  }
+}

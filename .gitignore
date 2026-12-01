@@ -1,0 +1,23 @@
+# Dependencies and build output
+node_modules/
+spfx/lib/
+spfx/temp/
+spfx/dist/
+spfx/release/
+spfx/sharepoint/solution/
+*.sppkg
+
+# Test output
+tests/screenshot-*.png
+
+# Secrets – never commit
+.env
+.env.*
+*.pfx
+*.pem
+secrets.*
+flow-urls.*
+
+# OS / editor
+.DS_Store
+Thumbs.db

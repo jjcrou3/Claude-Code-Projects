@@ -1,0 +1,18 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/spfx-build/config.2.0.schema.json",
+  "version": "2.0",
+  "bundles": {
+    "exec-board-web-part": {
+      "components": [
+        {
+          "entrypoint": "./lib/webparts/execBoard/ExecBoardWebPart.js",
+          "manifest": "./src/webparts/execBoard/ExecBoardWebPart.manifest.json"
+        }
+      ]
+    }
+  },
+  "externals": {},
+  "localizedResources": {
+    "ExecBoardWebPartStrings": "lib/webparts/execBoard/loc/{locale}.js"
+  }
+}
