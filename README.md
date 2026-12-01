@@ -28,6 +28,7 @@ Brand purple `#461870` (pending confirmation from marketing).
 | `docs/CLICK-BY-CLICK.md` | Step-by-step: site, lists, web part, the flows, the agent. |
 | `docs/AGENT.md` | Copilot Studio "Board Assistant" setup and shorthand grammar. |
 | `docs/GITHUB-SETUP.md` | Repo conventions, project board and the 12 rollout issues. |
+| `claims-map/` | Separate tool: interactive US claims heat map for Underwriting and Risk Management. See [`claims-map/README.md`](claims-map/README.md). |
 
 ## Quick start
 

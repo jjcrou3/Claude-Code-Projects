@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRU Claims Map</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/MarkerCluster.css">
+<link rel="stylesheet" href="vendor/MarkerCluster.Default.css">
+<style>
+  :root{
+    --tru:#461870; --tru-dark:#2E0F4D;
+    --surface:#fff; --bg:#F5F3F8; --line:#E3DCEE;
+    --text-primary:#191919; --text-secondary:#666;
+    /* categorical slots, fixed order (reference palette) */
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
+    --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647; --other:#8c8c8c;
+    --bubble:#257de0;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font:13px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text-primary);display:flex;flex-direction:column}
+  header{background:linear-gradient(100deg,var(--tru-dark),var(--tru));color:#fff;padding:10px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;font-weight:600}
+  header .status{font-size:12px;opacity:.85}
+  header .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+  button,select,input{font:inherit}
+  .btn{background:#fff;color:var(--tru);border:0;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer}
+  .btn.ghost{background:transparent;color:#fff;border:1px solid #fff8}
+  .filters{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:8px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
+  .filters label{color:var(--text-secondary);font-size:12px;display:flex;gap:6px;align-items:center}
+  .filters select,.filters input{border:1px solid var(--line);border-radius:5px;padding:4px 6px;color:var(--text-primary);background:#fff}
+  .filters input[type=number]{width:110px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:4px 10px;cursor:pointer;color:var(--text-secondary)}
+  .seg button[aria-pressed=true]{background:var(--tru);color:#fff}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;padding:6px 20px 8px;background:var(--surface);border-bottom:1px solid var(--line)}
+  .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:14px;padding:3px 10px;background:#fff;cursor:pointer;color:var(--text-primary)}
+  .chip .sw{width:10px;height:10px;border-radius:50%}
+  .chip[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+  .chip .n{color:var(--text-secondary);font-size:11px}
+  main{flex:1;display:flex;min-height:0}
+  #map{flex:1;min-width:0;background:#e9eef3}
+  aside{width:360px;overflow:auto;background:var(--surface);border-left:1px solid var(--line);padding:14px 16px}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .kpi .v{font-size:20px;font-weight:600}
+  .kpi .l{font-size:11px;color:var(--text-secondary)}
+  h2{font-size:13px;margin:16px 0 6px;font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{text-align:left;padding:4px 4px;border-bottom:1px solid var(--line)}
+  th{color:var(--text-secondary);font-weight:600;cursor:pointer;user-select:none;white-space:nowrap}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  tr.click{cursor:pointer} tr.click:hover{background:#f3eff8}
+  .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .note{font-size:11px;color:var(--text-secondary);margin-top:6px}
+  .warn{background:#fff6e0;border:1px solid #f2d48a;border-radius:6px;padding:6px 8px;font-size:12px;margin-bottom:10px}
+  .legend{background:#fffffff0;padding:8px 10px;border-radius:6px;box-shadow:0 1px 4px #0003;font-size:11px;line-height:1.6;max-width:220px}
+  .legend .ramp{height:8px;border-radius:4px;width:160px;background:linear-gradient(90deg,#fcd9cf,#f59a84,#ec4647,#b52a2b,#6e1415)}
+  .legend .ends{display:flex;justify-content:space-between;color:var(--text-secondary)}
+  .cl{background:#5b5466e6;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px #0004;color:#fff;font-weight:600;display:flex}
+  .cl div{margin:auto;font-size:12px}
+  .pop{font-size:12px;min-width:220px}
+  .pop b{font-size:13px}
+  .pop table td{padding:2px 4px}
+  .pop .list{max-height:180px;overflow:auto}
+  #drop{position:fixed;inset:0;background:#461870cc;color:#fff;display:none;align-items:center;justify-content:center;font-size:22px;z-index:9999}
+  #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:500;pointer-events:none}
+  #empty .card{pointer-events:auto;background:#fff;border-radius:10px;box-shadow:0 4px 20px #0003;padding:20px 24px;max-width:440px}
+  #empty .card p{color:var(--text-secondary)}
+  .mapwrap{position:relative;flex:1;display:flex;min-width:0}
+  @media (max-width:900px){main{flex-direction:column} aside{width:auto;max-height:40vh;border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Claims Map</h1>
+  <span class="status" id="status">No data loaded</span>
+  <div class="right">
+    <button class="btn ghost" id="reloadBtn" hidden title="Re-read the data source now">Refresh</button>
+    <button class="btn" id="loadBtn">Load CSV…</button>
+    <input type="file" id="file" accept=".csv,.json,text/csv,application/json" hidden>
+  </div>
+</header>
+
+<div class="filters" role="group" aria-label="Filters">
+  <label>View
+    <span class="seg" id="viewSeg">
+      <button data-v="heat" aria-pressed="true">Heat map</button>
+      <button data-v="cluster" aria-pressed="false">Claims</button>
+      <button data-v="bubble" aria-pressed="false">Locations</button>
+    </span>
+  </label>
+  <label id="weightWrap">Heat by
+    <select id="weight"><option value="count">Number of claims</option><option value="incurred">Total incurred</option></select>
+  </label>
+  <label>Loss date from <input type="date" id="from"></label>
+  <label>to <input type="date" id="to"></label>
+  <label>Min incurred $ <input type="number" id="minInc" min="0" step="1000" placeholder="0"></label>
+  <label>Search <input type="search" id="q" placeholder="Insured, policy, claim #"></label>
+  <button class="btn" style="border:1px solid var(--line)" id="resetBtn">Reset</button>
+</div>
+<div class="chips" id="chips" aria-label="Loss type filter"></div>
+
+<main>
+  <div class="mapwrap">
+    <div id="map" aria-label="Map of claims"></div>
+    <div id="empty"><div class="card">
+      <h3 style="margin-top:0">Load claims data</h3>
+      <p>Drop a CSV exported from the Power BI "Claims Summary" table onto this page, or click <b>Load CSV…</b>. The file is read in your browser and never uploaded anywhere.</p>
+      <p>To make the map update on its own, set <code>CONFIG.dataUrl</code> (see the README).</p>
+      <button class="btn" style="border:1px solid var(--line)" id="demoBtn">Show sample data</button>
+    </div></div>
+  </div>
+  <aside>
+    <div id="warnings"></div>
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="kCount">–</div><div class="l">Claims shown</div></div>
+      <div class="kpi"><div class="v" id="kInc">–</div><div class="l">Total incurred</div></div>
+      <div class="kpi"><div class="v" id="kAvg">–</div><div class="l">Average per claim</div></div>
+      <div class="kpi"><div class="v" id="kLoc">–</div><div class="l">Building locations</div></div>
+    </div>
+    <h2>By loss type</h2>
+    <table id="tType"></table>
+    <h2>By state <span class="note">(click a row to zoom)</span></h2>
+    <table id="tState"></table>
+    <h2>Top locations by incurred <span class="note">(click to zoom)</span></h2>
+    <table id="tLoc"></table>
+    <p class="note">Counts and totals follow the filters above and the visible map area is not applied, so the tables always describe everything that matches the filters.</p>
+  </aside>
+</main>
+<div id="drop">Drop the claims CSV to load it</div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/leaflet-heat.js"></script>
+<script src="vendor/leaflet.markercluster.js"></script>
+<script src="vendor/us-states.js"></script>
+<script>
+/* ===================== CONFIG ===================== */
+const CONFIG = {
+  // Where the live data comes from. Leave "" to use drag-and-drop / Load CSV only.
+  // Examples (same SharePoint site as this page, so your sign-in is reused):
+  //   "/sites/Underwriting/Shared Documents/ClaimsMap/claims.csv"
+  //   "claims.json"
+  // Can also be supplied as ?data=<url> on the page address.
+  dataUrl: "",
+  // Re-read dataUrl this often while the page is open (minutes). 0 = only on load / Refresh.
+  refreshMinutes: 60,
+  // Basemap tiles. Set to "" to show state outlines only (e.g. if tiles are blocked).
+  tileUrl: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+  tileAttribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+};
+
+/* Column names accepted for each field (compared ignoring case, spaces and punctuation).
+   Power Automate DAX output like "Claims[TotalIncurred]" is handled too. */
+const FIELDS = {
+  claimNo:  ["ClaimNo","Claim Number","ClaimNumber","Claim"],
+  incurred: ["TotalIncurred","Total Incurred","Incurred"],
+  lossDate: ["LossDate","Loss Date","DateOfLoss"],
+  group:    ["LossType (groups)","LossTypeGroups","LossTypeGroup","Loss Type Group"],
+  type:     ["LossType","Loss Type","CauseOfLoss"],
+  policy:   ["PolicyNumber","Policy Number","Policy"],
+  insured:  ["InsuredPolicyName","Insured Policy Name","InsuredName","Insured"],
+  lat:      ["BuildingLatitude","Latitude","Lat"],
+  lon:      ["BuildingLongitude","Longitude","Long","Lon","Lng"],
+  deductible:["Deductible"],
+  tiv:      ["TotalInsuredValue","Total Insured Value","TIV","TotalValue"]
+};
+
+/* ===================== helpers ===================== */
+const $ = id => document.getElementById(id);
+const norm = s => String(s).replace(/^.*\[(.*)\]$/, "$1").toLowerCase().replace(/[^a-z0-9]/g, "");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => n == null || isNaN(n) ? "–" : "$" + Math.round(n).toLocaleString("en-US");
+const moneyShort = n => { if (n == null || isNaN(n)) return "–"; const a = Math.abs(n);
+  return a >= 1e9 ? "$" + (n/1e9).toFixed(1) + "B" : a >= 1e6 ? "$" + (n/1e6).toFixed(1) + "M" : a >= 1e3 ? "$" + (n/1e3).toFixed(0) + "K" : "$" + Math.round(n); };
+const num = v => { if (v == null || v === "") return NaN; if (typeof v === "number") return v;
+  let s = String(v).trim(), neg = /^\(.*\)$/.test(s) || /^-/.test(s.replace(/[$\s]/g, ""));
+  s = s.replace(/[^0-9.]/g, ""); const n = parseFloat(s); return isNaN(n) ? NaN : neg ? -n : n; };
+function parseDate(v) {
+  if (v == null || v === "") return null;
+  if (typeof v === "number") return new Date(Math.round((v - 25569) * 864e5)); // Excel serial
+  const s = String(v).trim(); let m;
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/))) { let y = +m[3]; if (y < 100) y += 2000; return new Date(y, m[1]-1, +m[2]); }
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return new Date(+m[1], m[2]-1, +m[3]);
+  const d = new Date(s); return isNaN(d) ? null : d;
+}
+const fmtDate = d => d ? (d.getMonth()+1) + "/" + d.getDate() + "/" + d.getFullYear() : "–";
+const isoDate = d => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+
+function parseCSV(text) {
+  text = text.replace(/^﻿/, "");
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i+1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i+1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += c;
+  }
+  if (f !== "" || row.length) { row.push(f); rows.push(row); }
+  // Power BI exports sometimes start with a title line; find the header row containing a latitude column.
+  let h = rows.findIndex(r => r.some(c => FIELDS.lat.map(norm).includes(norm(c))));
+  if (h < 0) h = 0;
+  const head = rows[h] || [];
+  return rows.slice(h + 1).filter(r => r.some(c => c.trim() !== "")).map(r => Object.fromEntries(head.map((k, i) => [k, r[i]])));
+}
+
+function toClaims(records) {
+  if (!records.length) return { claims: [], skipped: 0, missing: ["all columns"] };
+  const keys = Object.keys(records[0]);
+  const col = {};
+  for (const [f, names] of Object.entries(FIELDS)) {
+    const wanted = names.map(norm);
+    col[f] = keys.find(k => wanted.includes(norm(k)));
+  }
+  const missing = ["lat","lon"].filter(f => !col[f]);
+  if (missing.length) return { claims: [], skipped: records.length, missing };
+  let skipped = 0; const claims = [];
+  for (const r of records) {
+    const lat = num(r[col.lat]), lon = num(r[col.lon]);
+    const c = {
+      claimNo: r[col.claimNo] ?? "", insured: r[col.insured] ?? "", policy: r[col.policy] ?? "",
+      type: (r[col.type] ?? "").trim() || "Unknown",
+      group: (r[col.group] ?? r[col.type] ?? "").trim() || "Unknown",
+      incurred: num(r[col.incurred]), deductible: num(r[col.deductible]), tiv: num(r[col.tiv]),
+      date: parseDate(r[col.lossDate]), lat, lon
+    };
+    if (isNaN(c.incurred)) c.incurred = 0;
+    if (isNaN(lat) || isNaN(lon) || (lat === 0 && lon === 0) || lat < 15 || lat > 72 || lon < -180 || lon > -60) { skipped++; continue; }
+    claims.push(c);
+  }
+  return { claims, skipped, missing: ["claimNo","incurred","lossDate","group"].filter(f => !col[f]) };
+}
+
+/* ---- point in state (for the by-state table) ---- */
+const STATES = (window.US_STATES?.features || []).map(f => {
+  const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+  let b = [180, 90, -180, -90];
+  polys.forEach(p => p[0].forEach(([x, y]) => { b = [Math.min(b[0],x), Math.min(b[1],y), Math.max(b[2],x), Math.max(b[3],y)]; }));
+  return { name: f.properties.name, polys, b };
+});
+function inRing(x, y, ring) { let ins = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins; }
+  return ins; }
+const stateCache = new Map();
+function stateOf(lat, lon) {
+  const key = lat.toFixed(4) + "," + lon.toFixed(4);
+  if (stateCache.has(key)) return stateCache.get(key);
+  let best = null;
+  for (const s of STATES) {
+    if (lon < s.b[0] || lon > s.b[2] || lat < s.b[1] || lat > s.b[3]) continue;
+    if (s.polys.some(p => inRing(lon, lat, p[0]) && !p.slice(1).some(h => inRing(lon, lat, h)))) { best = s.name; break; }
+  }
+  if (!best) { // coastal points just outside the simplified outline: nearest bbox centre within ~0.5°
+    let d = 0.5;
+    for (const s of STATES) {
+      const dx = Math.max(s.b[0] - lon, 0, lon - s.b[2]), dy = Math.max(s.b[1] - lat, 0, lat - s.b[3]);
+      const dd = Math.hypot(dx, dy); if (dd < d) { d = dd; best = s.name; }
+    }
+  }
+  best = best || "Outside US";
+  stateCache.set(key, best); return best;
+}
+
+/* ===================== map ===================== */
+const map = L.map("map", { preferCanvas: true, zoomSnap: 0.5 }).setView([39, -97], 4);
+if (CONFIG.tileUrl) L.tileLayer(CONFIG.tileUrl, { attribution: CONFIG.tileAttribution, maxZoom: 19, subdomains: "abcd" }).addTo(map);
+if (window.US_STATES) L.geoJSON(window.US_STATES, { interactive: false, style: { color: "#9a8fb0", weight: 0.8, fill: !CONFIG.tileUrl, fillColor: "#fff", fillOpacity: 1 } }).addTo(map);
+const canvas = L.canvas({ padding: 0.5 });
+
+let ALL = [], GROUPS = [], COLOR = {}, activeGroups = new Set(), view = "heat", layer = null, sortState = { state: ["inc", -1], type: ["n", -1] };
+const SLOTS = ["--s1","--s2","--s3","--s4","--s5","--s6","--s7","--s8"].map(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+const OTHER = getComputedStyle(document.documentElement).getPropertyValue("--other").trim();
+const HEAT_GRADIENT = { 0.2: "#fcd9cf", 0.45: "#f59a84", 0.65: "#ec4647", 0.85: "#b52a2b", 1: "#6e1415" };
+
+function setData(claims, meta) {
+  ALL = claims;
+  ALL.forEach(c => c.state = stateOf(c.lat, c.lon));
+  // Colours follow the loss-type group and are fixed for this load (largest group = slot 1).
+  const counts = {};
+  ALL.forEach(c => counts[c.group] = (counts[c.group] || 0) + 1);
+  const prevActive = new Set(activeGroups), firstLoad = !GROUPS.length;
+  GROUPS = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  COLOR = {}; GROUPS.forEach((g, i) => COLOR[g] = i < 8 ? SLOTS[i] : OTHER);
+  activeGroups = new Set(GROUPS.filter(g => firstLoad || prevActive.has(g) || !Object.keys(lastCounts).includes(g)));
+  lastCounts = counts;
+  $("chips").innerHTML = GROUPS.map(g => `<button class="chip" data-g="${esc(g)}" aria-pressed="${activeGroups.has(g)}"><span class="sw" style="background:${COLOR[g]}"></span>${esc(g)} <span class="n">${counts[g].toLocaleString()}</span></button>`).join("")
+    + (GROUPS.length > 1 ? ` <button class="chip" id="allTypes">All</button> <button class="chip" id="noTypes">None</button>` : "");
+  // Date range defaults to the full data range.
+  const dates = ALL.map(c => c.date).filter(Boolean).sort((a, b) => a - b);
+  $("from").min = $("to").min = dates.length ? isoDate(dates[0]) : "";
+  $("from").max = $("to").max = dates.length ? isoDate(dates[dates.length - 1]) : "";
+  $("empty").style.display = ALL.length ? "none" : "";
+  const w = [];
+  if (meta.skipped) w.push(`${meta.skipped.toLocaleString()} row(s) have no usable latitude/longitude and are not on the map.`);
+  if (meta.missing?.length) w.push(`Column(s) not found: ${meta.missing.join(", ")}. Check the export's column names.`);
+  $("warnings").innerHTML = w.map(t => `<div class="warn">${esc(t)}</div>`).join("");
+  const dmax = dates.length ? fmtDate(dates[dates.length - 1]) : "–";
+  $("status").textContent = `${meta.source} · ${ALL.length.toLocaleString()} claims mapped · latest loss date ${dmax} · loaded ${new Date().toLocaleString()}`;
+  render(firstLoad);
+}
+let lastCounts = {};
+
+function filtered() {
+  const from = $("from").value ? new Date($("from").value + "T00:00") : null;
+  const to = $("to").value ? new Date($("to").value + "T23:59:59") : null;
+  const min = num($("minInc").value) || 0;
+  const q = $("q").value.trim().toLowerCase();
+  return ALL.filter(c => activeGroups.has(c.group)
+    && (!from || (c.date && c.date >= from)) && (!to || (c.date && c.date <= to))
+    && c.incurred >= min
+    && (!q || (c.insured + " " + c.policy + " " + c.claimNo).toLowerCase().includes(q)));
+}
+
+function byLocation(rows) {
+  const m = new Map();
+  rows.forEach(c => { const k = c.lat.toFixed(4) + "," + c.lon.toFixed(4);
+    let l = m.get(k); if (!l) m.set(k, l = { lat: c.lat, lon: c.lon, insured: c.insured, state: c.state, claims: [], inc: 0 });
+    l.claims.push(c); l.inc += c.incurred; });
+  return [...m.values()];
+}
+
+function claimPopup(c) {
+  return `<div class="pop"><b>${esc(c.insured || "Unknown insured")}</b><table>
+    <tr><td>Claim</td><td>${esc(c.claimNo)}</td></tr><tr><td>Policy</td><td>${esc(c.policy)}</td></tr>
+    <tr><td>Loss date</td><td>${fmtDate(c.date)}</td></tr>
+    <tr><td>Loss type</td><td><span class="sw" style="background:${COLOR[c.group]}"></span>${esc(c.group)}${c.type !== c.group ? " – " + esc(c.type) : ""}</td></tr>
+    <tr><td>Incurred</td><td>${money(c.incurred)}</td></tr>
+    ${isNaN(c.deductible) ? "" : `<tr><td>Deductible</td><td>${money(c.deductible)}</td></tr>`}
+    ${isNaN(c.tiv) ? "" : `<tr><td>TIV</td><td>${money(c.tiv)}</td></tr>`}</table></div>`;
+}
+function locPopup(l) {
+  const rows = l.claims.slice().sort((a, b) => (b.date || 0) - (a.date || 0)).map(c =>
+    `<tr><td>${fmtDate(c.date)}</td><td><span class="sw" style="background:${COLOR[c.group]}"></span>${esc(c.group)}</td><td class="num">${money(c.incurred)}</td></tr>`).join("");
+  return `<div class="pop"><b>${esc(l.insured || "Unknown insured")}</b><br>${esc(l.state)} · ${l.claims.length} claim(s) · ${money(l.inc)} incurred
+    <div class="list"><table>${rows}</table></div></div>`;
+}
+
+let legend = L.control({ position: "bottomleft" });
+legend.onAdd = () => L.DomUtil.create("div", "legend");
+legend.addTo(map);
+
+function render(fit) {
+  const rows = filtered();
+  if (layer) { map.removeLayer(layer); layer = null; }
+  $("weightWrap").style.display = view === "heat" ? "" : "none";
+  const lg = legend.getContainer();
+  if (view === "heat") {
+    const byInc = $("weight").value === "incurred";
+    const maxW = byInc ? Math.max(1, ...rows.map(c => c.incurred)) : 1;
+    // Incurred is heavily skewed; square-root keeps one large loss from hiding everything else.
+    const pts = rows.map(c => [c.lat, c.lon, byInc ? Math.sqrt(Math.max(c.incurred, 0) / maxW) : 1]);
+    layer = L.heatLayer(pts, { radius: 22, blur: 18, minOpacity: 0.35, maxZoom: 9, gradient: HEAT_GRADIENT, max: byInc ? 0.6 : 3 });
+    lg.innerHTML = `<b>${byInc ? "Incurred concentration" : "Claim density"}</b><div class="ramp"></div><div class="ends"><span>Lower</span><span>Higher</span></div><div style="color:var(--text-secondary)">Zoom in or switch view for individual claims.</div>`;
+  } else if (view === "cluster") {
+    // Neutral cluster bubbles so they don't read as a loss-type colour.
+    layer = L.markerClusterGroup({ chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 45, spiderfyOnMaxZoom: true,
+      iconCreateFunction: cl => { const n = cl.getChildCount(), s = n < 10 ? 30 : n < 100 ? 36 : 44;
+        return L.divIcon({ html: `<div>${n}</div>`, className: "cl", iconSize: [s, s] }); } });
+    layer.addLayers(rows.map(c => L.circleMarker([c.lat, c.lon], { renderer: canvas, radius: 6, color: "#fff", weight: 2, fillColor: COLOR[c.group], fillOpacity: 0.95 }).bindPopup(() => claimPopup(c))));
+    const shown = GROUPS.filter(g => activeGroups.has(g));
+    lg.innerHTML = `<b>Loss type</b><br>` + shown.slice(0, 9).map(g => `<span class="sw" style="background:${COLOR[g]}"></span>${esc(g)}`).join("<br>") + (shown.length > 9 ? `<br>+${shown.length - 9} more (grey)` : "") + `<div style="color:var(--text-secondary)">Numbered circles group nearby claims; click to expand.</div>`;
+  } else {
+    const locs = byLocation(rows).sort((a, b) => b.inc - a.inc);
+    const maxInc = Math.max(1, ...locs.map(l => l.inc));
+    layer = L.featureGroup(locs.map(l => L.circleMarker([l.lat, l.lon], { renderer: canvas, radius: 4 + 26 * Math.sqrt(Math.max(l.inc, 0) / maxInc), color: "#fff", weight: 2, fillColor: getComputedStyle(document.documentElement).getPropertyValue("--bubble"), fillOpacity: 0.6 }).bindPopup(() => locPopup(l))));
+    lg.innerHTML = `<b>Building locations</b><br>Circle area = total incurred at that building.<br>Largest: ${moneyShort(maxInc)}`;
+  }
+  layer.addTo(map);
+  if (fit && rows.length) map.fitBounds(L.latLngBounds(rows.map(c => [c.lat, c.lon])).pad(0.1), { maxZoom: 7 });
+  renderTables(rows);
+}
+
+function sortRows(arr, [k, dir]) { return arr.sort((a, b) => (a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0) * dir); }
+function header(tbl, cols) { return `<tr>${cols.map(([k, label, cls]) => `<th class="${cls || ""}" data-t="${tbl}" data-k="${k}">${label}${sortState[tbl]?.[0] === k ? (sortState[tbl][1] < 0 ? " ▾" : " ▴") : ""}</th>`).join("")}</tr>`; }
+
+function renderTables(rows) {
+  const inc = rows.reduce((s, c) => s + c.incurred, 0);
+  const locs = byLocation(rows);
+  $("kCount").textContent = rows.length.toLocaleString();
+  $("kInc").textContent = moneyShort(inc);
+  $("kAvg").textContent = rows.length ? moneyShort(inc / rows.length) : "–";
+  $("kLoc").textContent = locs.length.toLocaleString();
+
+  const agg = (key) => { const m = {}; rows.forEach(c => { const k = c[key]; (m[k] ||= { name: k, n: 0, inc: 0 }); m[k].n++; m[k].inc += c.incurred; }); return Object.values(m); };
+  const types = sortRows(agg("group"), sortState.type);
+  $("tType").innerHTML = header("type", [["name","Loss type"],["n","Claims","num"],["inc","Incurred","num"]]) +
+    types.map(t => `<tr><td><span class="sw" style="background:${COLOR[t.name]}"></span>${esc(t.name)}</td><td class="num">${t.n.toLocaleString()}</td><td class="num">${moneyShort(t.inc)}</td></tr>`).join("");
+  const states = sortRows(agg("state"), sortState.state);
+  $("tState").innerHTML = header("state", [["name","State"],["n","Claims","num"],["inc","Incurred","num"]]) +
+    states.map(s => `<tr class="click" data-state="${esc(s.name)}"><td>${esc(s.name)}</td><td class="num">${s.n.toLocaleString()}</td><td class="num">${moneyShort(s.inc)}</td></tr>`).join("");
+  const top = locs.sort((a, b) => b.inc - a.inc).slice(0, 15);
+  $("tLoc").innerHTML = `<tr><th>Insured</th><th>State</th><th class="num">Claims</th><th class="num">Incurred</th></tr>` +
+    top.map((l, i) => `<tr class="click" data-loc="${i}"><td>${esc(l.insured)}</td><td>${esc(l.state)}</td><td class="num">${l.claims.length}</td><td class="num">${moneyShort(l.inc)}</td></tr>`).join("");
+  $("tLoc").onclick = e => { const tr = e.target.closest("tr[data-loc]"); if (!tr) return; const l = top[+tr.dataset.loc];
+    map.setView([l.lat, l.lon], 14); L.popup().setLatLng([l.lat, l.lon]).setContent(locPopup(l)).openOn(map); };
+}
+
+/* ===================== events ===================== */
+$("viewSeg").onclick = e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v;
+  [...$("viewSeg").children].forEach(x => x.setAttribute("aria-pressed", x === b)); render(); };
+["weight","from","to","minInc"].forEach(id => $(id).addEventListener("change", () => render()));
+let qT; $("q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(() => render(), 250); });
+$("chips").onclick = e => { const b = e.target.closest(".chip"); if (!b) return;
+  if (b.id === "allTypes") activeGroups = new Set(GROUPS);
+  else if (b.id === "noTypes") activeGroups = new Set();
+  else { const g = b.dataset.g; activeGroups.has(g) ? activeGroups.delete(g) : activeGroups.add(g); }
+  [...$("chips").querySelectorAll("[data-g]")].forEach(x => x.setAttribute("aria-pressed", activeGroups.has(x.dataset.g)));
+  render(); };
+$("resetBtn").onclick = () => { $("from").value = $("to").value = $("minInc").value = $("q").value = ""; activeGroups = new Set(GROUPS);
+  [...$("chips").querySelectorAll("[data-g]")].forEach(x => x.setAttribute("aria-pressed", true)); render(true); };
+document.querySelector("aside").addEventListener("click", e => {
+  const th = e.target.closest("th[data-t]");
+  if (th) { const t = th.dataset.t, k = th.dataset.k; const cur = sortState[t];
+    sortState[t] = [k, cur[0] === k ? -cur[1] : (k === "name" ? 1 : -1)]; renderTables(filtered()); return; }
+  const tr = e.target.closest("tr[data-state]");
+  if (tr) { const pts = filtered().filter(c => c.state === tr.dataset.state).map(c => [c.lat, c.lon]);
+    if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 11 }); }
+});
+
+/* ---- loading ---- */
+function loadText(text, source, isJson) {
+  let records;
+  try {
+    if (isJson) { const j = JSON.parse(text.replace(/^﻿/, "")); records = Array.isArray(j) ? j : (j.value || j.rows || j.body || j.results?.[0]?.tables?.[0]?.rows || []); }
+    else records = parseCSV(text);
+  } catch (err) { alert("Could not read " + source + ": " + err.message); return; }
+  const r = toClaims(records);
+  if (!r.claims.length && r.missing.includes("lat")) { alert("No latitude/longitude columns found in " + source + ". Expected e.g. BuildingLatitude / BuildingLongitude."); return; }
+  setData(r.claims, { ...r, source });
+}
+function readFile(f) { const rd = new FileReader(); rd.onload = () => loadText(rd.result, f.name, /\.json$/i.test(f.name)); rd.readAsText(f); }
+$("loadBtn").onclick = () => $("file").click();
+$("file").onchange = e => e.target.files[0] && readFile(e.target.files[0]);
+let dragN = 0;
+addEventListener("dragenter", e => { e.preventDefault(); dragN++; $("drop").style.display = "flex"; });
+addEventListener("dragleave", () => { if (--dragN <= 0) { dragN = 0; $("drop").style.display = "none"; } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => { e.preventDefault(); dragN = 0; $("drop").style.display = "none"; const f = e.dataTransfer.files[0]; f && readFile(f); });
+
+const dataUrl = new URLSearchParams(location.search).get("data") || CONFIG.dataUrl;
+async function loadUrl() {
+  if (!dataUrl) return;
+  $("status").textContent = "Loading " + dataUrl + "…";
+  try {
+    const res = await fetch(dataUrl, { cache: "no-store", credentials: "include" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const text = await res.text();
+    const isJson = /json/i.test(res.headers.get("content-type") || "") || /\.json(\?|$)/i.test(dataUrl) || /^\s*[\[{]/.test(text);
+    loadText(text, "Live data", isJson);
+  } catch (err) {
+    $("status").textContent = "Could not load live data (" + err.message + "). Use Load CSV… instead.";
+  }
+}
+if (dataUrl) {
+  $("reloadBtn").hidden = false; $("reloadBtn").onclick = loadUrl;
+  loadUrl();
+  if (CONFIG.refreshMinutes > 0) setInterval(loadUrl, CONFIG.refreshMinutes * 60000);
+}
+
+/* ---- sample data: synthetic, for demonstration only ---- */
+$("demoBtn").onclick = () => {
+  const cities = [[34.05,-118.24],[37.77,-122.42],[47.61,-122.33],[45.52,-122.68],[32.72,-117.16],[33.45,-112.07],[29.76,-95.37],[32.78,-96.8],[30.27,-97.74],[25.76,-80.19],[28.54,-81.38],[27.95,-82.46],[33.75,-84.39],[35.23,-80.84],[38.91,-77.04],[39.95,-75.17],[40.71,-74.01],[42.36,-71.06],[41.88,-87.63],[39.74,-104.99],[36.17,-115.14],[44.98,-93.27],[29.95,-90.07],[36.16,-86.78],[39.1,-84.51]];
+  const groups = [["Water Damage",.38],["Interior Water Intrusion",.18],["Other",.16],["Hurricane",.08],["Fire",.08],["Theft / Vandalism",.07],["Wind / Hail",.05]];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pick = () => { let r = rnd(), a = 0; for (const [g, p] of groups) { a += p; if (r <= a) return g; } return "Other"; };
+  const claims = [];
+  for (let b = 0; b < 160; b++) {
+    const [la, lo] = cities[Math.floor(rnd() * cities.length)];
+    const lat = la + (rnd() - .5) * .5, lon = lo + (rnd() - .5) * .5, n = 1 + Math.floor(rnd() ** 3 * 8);
+    for (let k = 0; k < n; k++) {
+      let g = pick(); if (g === "Hurricane" && lon < -98) g = "Water Damage";
+      claims.push({ claimNo: "DEMO-" + (1000 + claims.length), insured: "Sample Property " + (b + 1) + ", LLC", policy: "DEMO-" + String(b).padStart(5, "0"),
+        type: g, group: g, incurred: Math.round(500 + rnd() ** 4 * 900000), deductible: [10000, 25000, 50000][Math.floor(rnd() * 3)], tiv: NaN,
+        date: new Date(2014 + Math.floor(rnd() * 12), Math.floor(rnd() * 12), 1 + Math.floor(rnd() * 28)), lat, lon });
+    }
+  }
+  setData(claims, { skipped: 0, missing: [], source: "Sample data (not real claims)" });
+};
+</script>
+</body>
+</html>

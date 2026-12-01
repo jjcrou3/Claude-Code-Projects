@@ -21,3 +21,7 @@ flow-urls.*
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Claims data exports – never commit
+claims-map/*.csv
+claims-map/*.json
