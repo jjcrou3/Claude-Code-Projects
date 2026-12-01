@@ -97,6 +97,7 @@
   <label>Loss date from <input type="date" id="from"></label>
   <label>to <input type="date" id="to"></label>
   <label>Min incurred $ <input type="number" id="minInc" min="0" step="1000" placeholder="0"></label>
+  <label>Line of business <select id="lob"><option value="">All</option></select></label>
   <label>Search <input type="search" id="q" placeholder="Insured, policy, claim #"></label>
   <button class="btn" style="border:1px solid var(--line)" id="resetBtn">Reset</button>
 </div>
@@ -164,7 +165,8 @@ const FIELDS = {
   lat:      ["BuildingLatitude","Latitude","Lat"],
   lon:      ["BuildingLongitude","Longitude","Long","Lon","Lng"],
   deductible:["Deductible"],
-  tiv:      ["TotalInsuredValue","Total Insured Value","TIV","TotalValue"]
+  tiv:      ["TotalTIV","Total TIV","TotalInsuredValue","Total Insured Value","TIV","TotalValue"],
+  lob:      ["LineOfBusiness","Line Of Business","LOB"]
 };
 
 /* ===================== helpers ===================== */
@@ -224,6 +226,7 @@ function toClaims(records) {
       claimNo: r[col.claimNo] ?? "", insured: r[col.insured] ?? "", policy: r[col.policy] ?? "",
       type: (r[col.type] ?? "").trim() || "Unknown",
       group: (r[col.group] ?? r[col.type] ?? "").trim() || "Unknown",
+      lob: (r[col.lob] ?? "").trim(),
       incurred: num(r[col.incurred]), deductible: num(r[col.deductible]), tiv: num(r[col.tiv]),
       date: parseDate(r[col.lossDate]), lat, lon
     };
@@ -290,6 +293,11 @@ function setData(claims, meta) {
   lastCounts = counts;
   $("chips").innerHTML = GROUPS.map(g => `<button class="chip" data-g="${esc(g)}" aria-pressed="${activeGroups.has(g)}"><span class="sw" style="background:${COLOR[g]}"></span>${esc(g)} <span class="n">${counts[g].toLocaleString()}</span></button>`).join("")
     + (GROUPS.length > 1 ? ` <button class="chip" id="allTypes">All</button> <button class="chip" id="noTypes">None</button>` : "");
+  // Line-of-business dropdown (hidden when the column is absent).
+  const lobs = [...new Set(ALL.map(c => c.lob).filter(Boolean))].sort();
+  const curLob = $("lob").value;
+  $("lob").innerHTML = '<option value="">All</option>' + lobs.map(l => `<option${l === curLob ? " selected" : ""}>${esc(l)}</option>`).join("");
+  $("lob").parentElement.style.display = lobs.length ? "" : "none";
   // Date range defaults to the full data range.
   const dates = ALL.map(c => c.date).filter(Boolean).sort((a, b) => a - b);
   $("from").min = $("to").min = dates.length ? isoDate(dates[0]) : "";
@@ -310,9 +318,11 @@ function filtered() {
   const to = $("to").value ? new Date($("to").value + "T23:59:59") : null;
   const min = num($("minInc").value) || 0;
   const q = $("q").value.trim().toLowerCase();
+  const lob = $("lob").value;
   return ALL.filter(c => activeGroups.has(c.group)
     && (!from || (c.date && c.date >= from)) && (!to || (c.date && c.date <= to))
     && c.incurred >= min
+    && (!lob || c.lob === lob)
     && (!q || (c.insured + " " + c.policy + " " + c.claimNo).toLowerCase().includes(q)));
 }
 
@@ -331,7 +341,8 @@ function claimPopup(c) {
     <tr><td>Loss type</td><td><span class="sw" style="background:${COLOR[c.group]}"></span>${esc(c.group)}${c.type !== c.group ? " – " + esc(c.type) : ""}</td></tr>
     <tr><td>Incurred</td><td>${money(c.incurred)}</td></tr>
     ${isNaN(c.deductible) ? "" : `<tr><td>Deductible</td><td>${money(c.deductible)}</td></tr>`}
-    ${isNaN(c.tiv) ? "" : `<tr><td>TIV</td><td>${money(c.tiv)}</td></tr>`}</table></div>`;
+    ${isNaN(c.tiv) ? "" : `<tr><td>TIV</td><td>${money(c.tiv)}</td></tr>`}
+    ${c.lob ? `<tr><td>Line of business</td><td>${esc(c.lob)}</td></tr>` : ""}</table></div>`;
 }
 function locPopup(l) {
   const rows = l.claims.slice().sort((a, b) => (b.date || 0) - (a.date || 0)).map(c =>
@@ -403,7 +414,7 @@ function renderTables(rows) {
 /* ===================== events ===================== */
 $("viewSeg").onclick = e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v;
   [...$("viewSeg").children].forEach(x => x.setAttribute("aria-pressed", x === b)); render(); };
-["weight","from","to","minInc"].forEach(id => $(id).addEventListener("change", () => render()));
+["weight","from","to","minInc","lob"].forEach(id => $(id).addEventListener("change", () => render()));
 let qT; $("q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(() => render(), 250); });
 $("chips").onclick = e => { const b = e.target.closest(".chip"); if (!b) return;
   if (b.id === "allTypes") activeGroups = new Set(GROUPS);
@@ -411,7 +422,7 @@ $("chips").onclick = e => { const b = e.target.closest(".chip"); if (!b) return;
   else { const g = b.dataset.g; activeGroups.has(g) ? activeGroups.delete(g) : activeGroups.add(g); }
   [...$("chips").querySelectorAll("[data-g]")].forEach(x => x.setAttribute("aria-pressed", activeGroups.has(x.dataset.g)));
   render(); };
-$("resetBtn").onclick = () => { $("from").value = $("to").value = $("minInc").value = $("q").value = ""; activeGroups = new Set(GROUPS);
+$("resetBtn").onclick = () => { $("from").value = $("to").value = $("minInc").value = $("q").value = $("lob").value = ""; activeGroups = new Set(GROUPS);
   [...$("chips").querySelectorAll("[data-g]")].forEach(x => x.setAttribute("aria-pressed", true)); render(true); };
 document.querySelector("aside").addEventListener("click", e => {
   const th = e.target.closest("th[data-t]");

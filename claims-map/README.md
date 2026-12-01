@@ -22,12 +22,12 @@ The report's dataset already refreshes on a schedule. A map visual added to the 
    | Longitude | BuildingLongitude |
    | Legend | LossType (groups) |
    | Size | TotalIncurred (Sum) |
-   | Tooltips | ClaimNo, InsuredPolicyName, PolicyNumber, LossDate, LossType, Deductible |
+   | Tooltips | ClaimNo, InsuredPolicyName, PolicyNumber, LossDate, LossType, Deductible, TotalTIV, LineOfBusiness |
 5. *Format visual*:
    - **Heat map layer: On.** Set the radius to about 15–20 px. Under *Weight*, use TotalIncurred to show where the dollars are, or leave it unweighted to show claim frequency.
    - **Bubble layer: On**, so users can still hover over individual claims when zoomed in. Some teams prefer one layer on and the other off; try both with the stakeholders.
    - **Map settings → Style:** *Grayscale light* keeps the claims readable.
-6. Add **slicers** beside the map: **LossDate** (between), **LossType (groups)** (tile or dropdown), and optionally **TotalIncurred** (greater than or equal to) and **InsuredPolicyName** (search).
+6. Add **slicers** beside the map: **LossDate** (between), **LossType (groups)** (tile or dropdown), **LineOfBusiness**, and optionally **TotalIncurred** (greater than or equal to) and **InsuredPolicyName** (search).
 7. Add a table or bar chart of **state or city by Count of ClaimNo and Sum of TotalIncurred**. It cross-filters with the map and gives a readable view for people who don't use the map.
 8. Publish. Make sure the dataset has a **scheduled refresh**: *Workspace → dataset → Settings → Scheduled refresh*. The map refreshes on the same schedule.
 9. Share the report or an app with the Underwriting and Risk Management groups. It can also be pinned as a **Teams tab** or embedded on a **SharePoint page** with the Power BI web part. Both keep Power BI's security and refresh.
@@ -46,7 +46,7 @@ Use this if you need features the Power BI visual lacks, such as the custom side
 - **Heat map** of claim density, or of incurred dollars (*Heat by → Total incurred*).
 - **Claims** view: each claim is a dot coloured by loss-type group, clustered when zoomed out. Click a dot for claim details.
 - **Locations** view: one circle per building, with the circle's area showing total incurred. Click it for that building's claim history.
-- Filters: loss-type chips, loss-date range, minimum incurred, and search by insured, policy or claim number.
+- Filters: loss-type chips, loss-date range, minimum incurred, line of business, and search by insured, policy or claim number.
 - Side panel: claim count, total and average incurred, number of locations, totals by loss type and by state, and the top 15 buildings by incurred. Click a state or building to zoom to it.
 - Rows without a usable latitude/longitude are counted and reported rather than silently dropped.
 
@@ -71,7 +71,9 @@ The page reads its data from a URL every time it opens, and again every `CONFIG.
        "InsuredPolicyName", Claims[InsuredPolicyName],
        "BuildingLatitude", Claims[BuildingLatitude],
        "BuildingLongitude", Claims[BuildingLongitude],
-       "Deductible", Claims[Deductible]
+       "Deductible", Claims[Deductible],
+       "TotalTIV", Claims[TotalTIV],
+       "LineOfBusiness", Claims[LineOfBusiness]
    )
    ```
    If `LossType (groups)` is a Power BI *group* rather than a real column, reference it by its name in the model. The page also accepts `Table[Column]` style names, so plain `EVALUATE Claims` works too.
