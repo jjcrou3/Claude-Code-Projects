@@ -50,7 +50,7 @@ Use this if you need features the Power BI visual lacks, such as the custom side
 - Side panel: claim count, total and average incurred, number of locations, totals by loss type and by state, and the top 15 buildings by incurred. Click a state or building to zoom to it.
 - Rows without a usable latitude/longitude are counted and reported rather than silently dropped.
 
-**Trying it:** open `index.html` and drag the CSV onto it. To get the CSV in Power BI, open the table visual's *⋯ → Export data → Summarized data → .csv*. The file is read in the browser and never uploaded. *Show sample data* displays made-up claims.
+**Trying it:** download **`claims-map.html`** (a single file with every library built in), open it in Edge or Chrome, and drag the CSV onto it. Don't use `index.html` on its own: it is the editable source and needs the `vendor/` folder beside it. To get the CSV in Power BI, open the table visual's *⋯ → Export data → Summarized data → .csv*. The file is read in the browser and never uploaded. *Show sample data* displays made-up claims.
 
 ### Keeping it up to date automatically
 
@@ -96,5 +96,7 @@ Data rules: never commit real claims exports (CSV or JSON) to this repository. T
 
 | Path | What it is |
 |---|---|
-| `index.html` | The whole app. Settings are in the `CONFIG` block at the top of the script; column-name matching is in `FIELDS`. |
+| `claims-map.html` | **The file to open and share.** Generated from `index.html` with all libraries inlined; rebuild with `node claims-map/build-standalone.js` after any edit. |
+| `build-standalone.js` | Builds `claims-map.html`. |
+| `index.html` | The editable source. Settings are in the `CONFIG` block at the top of the script; column-name matching is in `FIELDS`. |
 | `vendor/` | Leaflet 1.9.4, Leaflet.heat 0.2.0, Leaflet.markercluster 1.5.3, and simplified US state outlines from us-atlas (US Census Bureau). Their licences are included. |

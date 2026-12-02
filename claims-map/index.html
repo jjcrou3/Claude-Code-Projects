@@ -137,6 +137,11 @@
 <script src="vendor/leaflet.markercluster.js"></script>
 <script src="vendor/us-states.js"></script>
 <script>
+if (typeof L === "undefined" || !L.heatLayer || !L.markerClusterGroup) {
+  document.getElementById("empty").innerHTML = '<div class="card"><h3 style="margin-top:0;color:#b00020">Map libraries did not load</h3>' +
+    '<p>This page was opened without its <code>vendor</code> folder. Open <b>claims-map.html</b> instead – it is a single file with everything built in.</p></div>';
+  throw new Error("Leaflet/vendor scripts missing – open claims-map.html");
+}
 /* ===================== CONFIG ===================== */
 const CONFIG = {
   // Where the live data comes from. Leave "" to use drag-and-drop / Load CSV only.
