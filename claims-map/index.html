@@ -58,13 +58,16 @@
   .legend{background:#fffffff0;padding:8px 10px;border-radius:6px;box-shadow:0 1px 4px #0003;font-size:11px;line-height:1.6;max-width:220px}
   .legend .ramp{height:8px;border-radius:4px;width:160px;background:linear-gradient(90deg,#fcd9cf,#f59a84,#ec4647,#b52a2b,#6e1415)}
   .legend .ends{display:flex;justify-content:space-between;color:var(--text-secondary)}
+  .tiles-light{filter:grayscale(1) brightness(1.06) contrast(.92)}
   .cl{background:#5b5466e6;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px #0004;color:#fff;font-weight:600;display:flex}
   .cl div{margin:auto;font-size:12px}
   .pop{font-size:12px;min-width:220px}
   .pop b{font-size:13px}
   .pop table td{padding:2px 4px}
   .pop .list{max-height:180px;overflow:auto}
-  #drop{position:fixed;inset:0;background:#461870cc;color:#fff;display:none;align-items:center;justify-content:center;font-size:22px;z-index:9999}
+  #drop{position:fixed;inset:0;background:#461870cc;color:#fff;display:none;align-items:center;justify-content:center;font-size:22px;z-index:9999;pointer-events:none}
+  dialog{border:0;border-radius:10px;box-shadow:0 8px 30px #0004;width:min(460px,92vw);padding:20px 22px}
+  dialog::backdrop{background:#0005}
   #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:500;pointer-events:none}
   #empty .card{pointer-events:auto;background:#fff;border-radius:10px;box-shadow:0 4px 20px #0003;padding:20px 24px;max-width:440px}
   #empty .card p{color:var(--text-secondary)}
@@ -78,6 +81,7 @@
   <span class="status" id="status">No data loaded</span>
   <div class="right">
     <button class="btn ghost" id="reloadBtn" hidden title="Re-read the data source now">Refresh</button>
+    <button class="btn ghost" id="keyBtn" title="Set the Azure Maps key used for the background map">Map key…</button>
     <button class="btn" id="loadBtn">Load CSV…</button>
     <input type="file" id="file" accept=".csv,.json,text/csv,application/json" hidden>
   </div>
@@ -90,6 +94,14 @@
       <button data-v="cluster" aria-pressed="false">Claims</button>
       <button data-v="bubble" aria-pressed="false">Locations</button>
     </span>
+  </label>
+  <label>Basemap
+    <select id="basemap">
+      <option value="none">State outlines only</option>
+      <option value="azure-road">Azure Maps – road</option>
+      <option value="azure-light">Azure Maps – light grey</option>
+      <option value="azure-satellite">Azure Maps – satellite</option>
+    </select>
   </label>
   <label id="weightWrap">Heat by
     <select id="weight"><option value="count">Number of claims</option><option value="incurred">Total incurred</option></select>
@@ -131,6 +143,20 @@
   </aside>
 </main>
 <div id="drop">Drop the claims CSV to load it</div>
+<dialog id="keyDlg">
+  <form method="dialog">
+    <h3 style="margin-top:0">Azure Maps key</h3>
+    <p class="note" style="font-size:12px">Paste an Azure Maps account key (Azure portal → your Azure Maps account → <b>Authentication</b> → Primary key).
+      It is saved <b>only in this browser on this computer</b> and is sent only to Microsoft's map service.</p>
+    <input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Azure Maps primary or secondary key" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:5px">
+    <label style="font-size:12px;color:var(--text-secondary);display:block;margin-top:6px"><input type="checkbox" id="keyShow"> Show key</label>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      <button class="btn" style="border:1px solid var(--line)" value="remove" id="keyRemove">Remove key</button>
+      <button class="btn" style="border:1px solid var(--line)" value="cancel">Cancel</button>
+      <button class="btn" style="background:var(--tru);color:#fff" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/leaflet-heat.js"></script>
@@ -152,9 +178,11 @@ const CONFIG = {
   dataUrl: "",
   // Re-read dataUrl this often while the page is open (minutes). 0 = only on load / Refresh.
   refreshMinutes: 60,
-  // Basemap tiles. Set to "" to show state outlines only (e.g. if tiles are blocked).
-  tileUrl: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-  tileAttribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  // Background map. "none" | "azure-road" | "azure-light" | "azure-satellite".
+  // Azure styles need a key: each user can paste one via "Map key…" (kept in their browser only),
+  // or a hosted copy can set azureMapsKey here. NEVER commit a real key to the repository.
+  basemap: "azure-light",
+  azureMapsKey: ""
 };
 
 /* Column names accepted for each field (compared ignoring case, spaces and punctuation).
@@ -276,8 +304,89 @@ function stateOf(lat, lon) {
 
 /* ===================== map ===================== */
 const map = L.map("map", { preferCanvas: true, zoomSnap: 0.5 }).setView([39, -97], 4);
-if (CONFIG.tileUrl) L.tileLayer(CONFIG.tileUrl, { attribution: CONFIG.tileAttribution, maxZoom: 19, subdomains: "abcd" }).addTo(map);
-if (window.US_STATES) L.geoJSON(window.US_STATES, { interactive: false, style: { color: "#9a8fb0", weight: 0.8, fill: !CONFIG.tileUrl, fillColor: "#fff", fillOpacity: 1 } }).addTo(map);
+const outlines = window.US_STATES ? L.geoJSON(window.US_STATES, { interactive: false }).addTo(map) : null;
+
+/* ---- basemap (Azure Maps raster tiles) ---- */
+const AZ = "https://atlas.microsoft.com/map/";
+const AZ_STYLES = {
+  "azure-road":      { tiles: ["microsoft.base.road"], maxZoom: 22 },
+  "azure-light":     { tiles: ["microsoft.base.road"], maxZoom: 22, className: "tiles-light" },
+  "azure-satellite": { tiles: ["microsoft.imagery", "microsoft.base.labels.road"], maxZoom: 19 }
+};
+const LS = { key: "claimsMap.azureMapsKey", style: "claimsMap.basemap" };
+const store = { get: k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+                set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
+const azureKey = () => store.get(LS.key) || CONFIG.azureMapsKey;
+let baseLayers = [], tileErrors = 0, attribTimer = null, currentAttrib = "";
+
+function setBasemap(style) {
+  baseLayers.forEach(l => map.removeLayer(l)); baseLayers = []; tileErrors = 0;
+  if (currentAttrib) { map.attributionControl.removeAttribution(currentAttrib); currentAttrib = ""; }
+  const key = azureKey();
+  if (AZ_STYLES[style] && !key) style = "none";
+  const az = AZ_STYLES[style];
+  $("basemap").value = style;
+  if (outlines) outlines.setStyle(style === "none"
+    ? { color: "#9a8fb0", weight: 0.8, fill: true, fillColor: "#fff", fillOpacity: 1 }
+    : { color: style === "azure-satellite" ? "#ffffffaa" : "#7d7190", weight: style === "azure-satellite" ? 0.6 : 0.5, fill: false });
+  setWarning("basemap", "");
+  if (!az) return;
+  az.tiles.forEach((id, i) => {
+    const layer = L.tileLayer(AZ + "tile?api-version=2024-04-01&tilesetId=" + id + "&zoom={z}&x={x}&y={y}&tileSize=256&language=en-US&view=Auto&subscription-key={k}",
+      { k: encodeURIComponent(key), maxZoom: az.maxZoom, className: az.className || "", zIndex: i });
+    layer.on("tileerror", () => { if (++tileErrors === 3) setWarning("basemap",
+      "The background map did not load. The Azure Maps key may be wrong or expired, or your network blocks atlas.microsoft.com. Use “Map key…” to check it."); });
+    layer.on("tileload", () => { tileErrors = 0; setWarning("basemap", ""); });
+    layer.addTo(map); baseLayers.push(layer);
+  });
+  updateAttribution();
+}
+// Azure Maps requires showing the data providers for the area in view; ask the service for them.
+function updateAttribution() {
+  clearTimeout(attribTimer);
+  const az = AZ_STYLES[$("basemap").value]; if (!az) return;
+  attribTimer = setTimeout(async () => {
+    const b = map.getBounds(), z = Math.round(map.getZoom()), key = azureKey();
+    const bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => Math.max(-180, Math.min(180, v)).toFixed(4)).join(",");
+    let text = "© " + new Date().getFullYear() + " Microsoft Corporation";
+    try {
+      const all = await Promise.all(az.tiles.map(id => fetch(AZ + "attribution?api-version=2024-04-01&tilesetId=" + id + "&zoom=" + z + "&bounds=" + bounds + "&subscription-key=" + encodeURIComponent(key))
+        .then(r => r.ok ? r.json() : { copyrights: [] })));
+      const c = [...new Set(all.flatMap(a => a.copyrights || []))];
+      if (c.length) text = c.join(", ");
+    } catch {}
+    if (currentAttrib) map.attributionControl.removeAttribution(currentAttrib);
+    currentAttrib = esc(text); map.attributionControl.addAttribution(currentAttrib);
+  }, 400);
+}
+map.on("moveend", updateAttribution);
+const warnings = {};
+function setWarning(id, text) { warnings[id] = text; renderWarnings(); }
+function renderWarnings() { $("warnings").innerHTML = Object.values(warnings).filter(Boolean).map(t => `<div class="warn">${esc(t)}</div>`).join(""); }
+
+$("basemap").onchange = () => {
+  const v = $("basemap").value;
+  if (AZ_STYLES[v] && !azureKey()) { openKeyDialog(v); return; }
+  store.set(LS.style, v); setBasemap(v);
+};
+function openKeyDialog(wantStyle) {
+  $("keyInput").value = store.get(LS.key); $("keyInput").type = "password"; $("keyShow").checked = false;
+  $("keyRemove").hidden = !store.get(LS.key);
+  $("keyDlg").dataset.want = wantStyle || "";
+  $("keyDlg").showModal();
+}
+$("keyBtn").onclick = () => openKeyDialog();
+$("keyShow").onchange = e => $("keyInput").type = e.target.checked ? "text" : "password";
+$("keyDlg").addEventListener("close", () => {
+  const act = $("keyDlg").returnValue, want = $("keyDlg").dataset.want;
+  if (act === "save" && $("keyInput").value.trim()) {
+    store.set(LS.key, $("keyInput").value.trim());
+    const style = AZ_STYLES[want] ? want : (AZ_STYLES[$("basemap").value] ? $("basemap").value : "azure-light");
+    store.set(LS.style, style); setBasemap(style);
+  } else if (act === "remove") { store.set(LS.key, ""); setBasemap(CONFIG.azureMapsKey ? $("basemap").value : "none"); }
+  else setBasemap(store.get(LS.style) || CONFIG.basemap);   // cancelled: put the selector back
+});
+setBasemap(store.get(LS.style) || CONFIG.basemap);
 const canvas = L.canvas({ padding: 0.5 });
 
 let ALL = [], GROUPS = [], COLOR = {}, activeGroups = new Set(), view = "heat", layer = null, sortState = { state: ["inc", -1], type: ["n", -1] };
@@ -311,7 +420,7 @@ function setData(claims, meta) {
   const w = [];
   if (meta.skipped) w.push(`${meta.skipped.toLocaleString()} row(s) have no usable latitude/longitude and are not on the map.`);
   if (meta.missing?.length) w.push(`Column(s) not found: ${meta.missing.join(", ")}. Check the export's column names.`);
-  $("warnings").innerHTML = w.map(t => `<div class="warn">${esc(t)}</div>`).join("");
+  setWarning("data", w.join(" "));
   const dmax = dates.length ? fmtDate(dates[dates.length - 1]) : "–";
   $("status").textContent = `${meta.source} · ${ALL.length.toLocaleString()} claims mapped · latest loss date ${dmax} · loaded ${new Date().toLocaleString()}`;
   render(firstLoad);

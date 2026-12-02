@@ -40,7 +40,7 @@ Notes:
 
 ## Option B – the standalone map in this folder (`index.html`)
 
-Use this if you need features the Power BI visual lacks, such as the custom side panels or a page outside Power BI. It is a single page with all libraries bundled in `vendor/`, so nothing loads from a CDN except the basemap tiles.
+Use this if you need features the Power BI visual lacks, such as the custom side panels or a page outside Power BI. It is a single page with all libraries bundled in `vendor/`, so nothing loads from a CDN. The only outside service it calls is Azure Maps, for the background map.
 
 **What it does**
 - **Heat map** of claim density, or of incurred dollars (*Heat by → Total incurred*).
@@ -51,6 +51,24 @@ Use this if you need features the Power BI visual lacks, such as the custom side
 - Rows without a usable latitude/longitude are counted and reported rather than silently dropped.
 
 **Trying it:** download **`claims-map.html`** (a single file with every library built in), open it in Edge or Chrome, and drag the CSV onto it. Don't use `index.html` on its own: it is the editable source and needs the `vendor/` folder beside it. To get the CSV in Power BI, open the table visual's *⋯ → Export data → Summarized data → .csv*. The file is read in the browser and never uploaded. *Show sample data* displays made-up claims.
+
+### Background map (Azure Maps)
+
+Without a key the map shows US state outlines only, and everything else still works. For a street, grey or satellite background, use an **Azure Maps** key:
+
+1. Azure portal → your **Azure Maps account** → **Authentication** → copy the **Primary key**.
+2. In the map, click **Map key…**, paste the key and click **Save**. Then pick a **Basemap**: *light grey* (best for reading claims), *road*, or *satellite* (useful for looking at a building).
+
+The key is saved only in that browser (`localStorage`) and is sent only to `atlas.microsoft.com`. Each person who uses the downloaded file enters it once. For a hosted copy, an administrator can set `CONFIG.azureMapsKey` in that deployment instead. **Never commit a key to this repository.**
+
+Keep the key from being misused:
+- Use a dedicated Azure Maps account for this map.
+- Set a cost alert on it.
+- Rotate the key if it leaks (Authentication → Regenerate).
+
+Once the map is hosted, switch to Microsoft Entra ID sign-in, or add a CORS rule limited to the hosting site, so no shared key is needed at all.
+
+Usage is billed per 1,000 tile requests, and the free monthly allowance easily covers a small team. Check current Azure Maps pricing for your subscription.
 
 ### Keeping it up to date automatically
 
